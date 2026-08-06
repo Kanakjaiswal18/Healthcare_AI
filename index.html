@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Healthcare AI Copilot</title>
+<link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,500;8..60,600&family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --paper:    #f6f5f1;
+    --ink:      #14201c;
+    --ink-mid:  #4b5a54;
+    --ink-dim:  #8b968f;
+    --clinical: #1f6f5c;   /* deep teal — chart / lab accent */
+    --clinical-light: #e3efe9;
+    --alert:    #b5482a;   /* muted rust for warnings/citations */
+    --line:     #d9d5c9;
+    --card:     #ffffff;
+  }
+  html, body {
+    height: 100%;
+    background: var(--paper);
+    color: var(--ink);
+    font-family: 'IBM Plex Sans', sans-serif;
+  }
+  #shell {
+    max-width: 720px;
+    margin: 0 auto;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    padding-bottom: 96px;
+  }
+  header {
+    padding: 2.2rem 1.5rem 1.2rem;
+    border-bottom: 1px solid var(--line);
+  }
+  header .eyebrow {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 0.72rem;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--clinical);
+    margin-bottom: 0.5rem;
+  }
+  header h1 {
+    font-family: 'Source Serif 4', serif;
+    font-weight: 600;
+    font-size: 1.7rem;
+    line-height: 1.25;
+    margin-bottom: 0.5rem;
+  }
+  header p {
+    font-size: 0.88rem;
+    color: var(--ink-mid);
+    max-width: 52ch;
+    line-height: 1.55;
+  }
+  #status-bar {
+    display: flex;
+    gap: 1.4rem;
+    margin-top: 1rem;
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 0.72rem;
+    color: var(--ink-dim);
+    flex-wrap: wrap;
+  }
+  #status-bar span b { color: var(--ink); font-weight: 600; }
+  #status-dot {
+    display: inline-block;
+    width: 7px; height: 7px;
+    border-radius: 50%;
+    background: var(--ink-dim);
+    margin-right: 5px;
+  }
+  #status-dot.live { background: var(--clinical); }
+
+  #log {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding: 1.4rem 1.5rem 1rem;
+  }
+  .empty-state {
+    border: 1px dashed var(--line);
+    border-radius: 4px;
+    padding: 1.4rem;
+    color: var(--ink-mid);
+    font-size: 0.87rem;
+    line-height: 1.6;
+  }
+  .empty-state code {
+    font-family: 'IBM Plex Mono', monospace;
+    background: var(--clinical-light);
+    padding: 1px 5px;
+    border-radius: 3px;
+    color: var(--clinical);
+  }
+  .turn { display: flex; flex-direction: column; gap: 6px; }
+  .turn.user .bubble {
+    align-self: flex-end;
+    background: var(--ink);
+    color: var(--paper);
+    border-radius: 3px 3px 3px 14px;
+    max-width: 78%;
+  }
+  .turn.bot .bubble {
+    align-self: flex-start;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 3px 14px 3px 3px;
+    max-width: 92%;
+  }
+  .bubble { padding: 12px 15px; font-size: 0.93rem; line-height: 1.65; }
+  .bubble p { margin: 0 0 0.5em; }
+  .bubble p:last-child { margin-bottom: 0; }
+
+  .sources {
+    align-self: flex-start;
+    max-width: 92%;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-top: 2px;
+  }
+  .sources .label {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 0.68rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--ink-dim);
+    padding-left: 2px;
+  }
+  .source-chip {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    background: var(--clinical-light);
+    border-left: 3px solid var(--clinical);
+    border-radius: 0 4px 4px 0;
+    padding: 7px 10px;
+    font-size: 0.78rem;
+  }
+  .source-chip .src-name {
+    font-family: 'IBM Plex Mono', monospace;
+    font-weight: 600;
+    color: var(--clinical);
+    white-space: nowrap;
+  }
+  .source-chip .src-score {
+    margin-left: auto;
+    font-family: 'IBM Plex Mono', monospace;
+    color: var(--ink-dim);
+    white-space: nowrap;
+  }
+  .source-chip .src-snip { color: var(--ink-mid); }
+
+  .typing { display: flex; gap: 4px; padding: 12px 15px; }
+  .typing span {
+    width: 6px; height: 6px; border-radius: 50%;
+    background: var(--ink-dim);
+    animation: pulse 1.1s infinite;
+  }
+  .typing span:nth-child(2) { animation-delay: .15s; }
+  .typing span:nth-child(3) { animation-delay: .3s; }
+  @keyframes pulse { 0%,60%,100%{opacity:.25;} 30%{opacity:1;} }
+
+  #composer {
+    position: fixed;
+    bottom: 0; left: 50%;
+    transform: translateX(-50%);
+    width: 100%;
+    max-width: 720px;
+    background: var(--paper);
+    border-top: 1px solid var(--line);
+    padding: 0.9rem 1.5rem 1.1rem;
+  }
+  #composer form { display: flex; gap: 8px; }
+  #q {
+    flex: 1;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    padding: 11px 14px;
+    font-family: 'IBM Plex Sans', sans-serif;
+    font-size: 0.92rem;
+    color: var(--ink);
+    outline: none;
+  }
+  #q:focus { border-color: var(--clinical); }
+  #composer button {
+    background: var(--clinical);
+    color: var(--paper);
+    border: none;
+    border-radius: 4px;
+    padding: 0 20px;
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 0.78rem;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  #composer button:disabled { background: var(--ink-dim); cursor: not-allowed; }
+  #disclaimer {
+    font-size: 0.68rem;
+    color: var(--ink-dim);
+    text-align: center;
+    margin-top: 8px;
+    line-height: 1.5;
+  }
+</style>
+</head>
+<body>
+<div id="shell">
+  <header>
+    <div class="eyebrow">Healthcare AI Copilot — RAG Assistant</div>
+    <h1>Ask your healthcare documents a question.</h1>
+    <p>
+      Every answer is grounded in the documents indexed by <code>DataFetch.py</code> —
+      retrieved with FAISS vector search and composed by a local, free
+      language model. No cloud API keys involved.
+    </p>
+    <div id="status-bar">
+      <span><span id="status-dot"></span><b id="status-text">connecting…</b></span>
+      <span>vectors: <b id="stat-vectors">–</b></span>
+      <span>documents: <b id="stat-docs">–</b></span>
+    </div>
+  </header>
+
+  <div id="log">
+    <div class="empty-state" id="empty-state">
+      Nothing indexed yet? Drop PDFs, .txt, .md, or .csv files into
+      <code>./healthcare_docs</code>, run <code>python DataFetch.py</code>,
+      then ask a question below — e.g. <em>"What does the discharge
+      summary say about follow-up care?"</em>
+    </div>
+  </div>
+</div>
+
+<div id="composer">
+  <form id="chat-form" autocomplete="off">
+    <input id="q" type="text" placeholder="Ask a question about your indexed documents…" />
+    <button id="send" type="submit">Ask</button>
+  </form>
+  <div id="disclaimer">
+    Informational only — not a substitute for professional medical advice or diagnosis.
+  </div>
+</div>
+
+<script>
+const API_BASE = window.HEALTHCARE_COPILOT_API || 'http://localhost:8000';
+const log = document.getElementById('log');
+const emptyState = document.getElementById('empty-state');
+const form = document.getElementById('chat-form');
+const input = document.getElementById('q');
+const sendBtn = document.getElementById('send');
+const statusDot = document.getElementById('status-dot');
+const statusText = document.getElementById('status-text');
+const statVectors = document.getElementById('stat-vectors');
+const statDocs = document.getElementById('stat-docs');
+
+async function checkHealth() {
+  try {
+    const res = await fetch(`${API_BASE}/health`);
+    const data = await res.json();
+    statusDot.classList.add('live');
+    statusText.textContent = 'online';
+    statVectors.textContent = data.vectors ?? '0';
+    statDocs.textContent = data.documents_indexed ?? '0';
+  } catch (e) {
+    statusText.textContent = 'backend unreachable';
+  }
+}
+checkHealth();
+setInterval(checkHealth, 15000);
+
+function escapeHtml(s) {
+  return (s || '').replace(/[&<>"']/g, c => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  }[c]));
+}
+
+function addUserTurn(text) {
+  emptyState.style.display = 'none';
+  const turn = document.createElement('div');
+  turn.className = 'turn user';
+  turn.innerHTML = `<div class="bubble"><p>${escapeHtml(text)}</p></div>`;
+  log.appendChild(turn);
+  window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
+}
+
+function addTyping() {
+  const t = document.createElement('div');
+  t.className = 'turn bot';
+  t.id = 'typing-turn';
+  t.innerHTML = `<div class="bubble typing"><span></span><span></span><span></span></div>`;
+  log.appendChild(t);
+  window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
+}
+
+function removeTyping() {
+  const t = document.getElementById('typing-turn');
+  if (t) t.remove();
+}
+
+function addBotTurn(answer, sources) {
+  const turn = document.createElement('div');
+  turn.className = 'turn bot';
+  turn.innerHTML = `<div class="bubble"><p>${escapeHtml(answer)}</p></div>`;
+  log.appendChild(turn);
+
+  if (sources && sources.length) {
+    const wrap = document.createElement('div');
+    wrap.className = 'sources';
+    const label = document.createElement('div');
+    label.className = 'label';
+    label.textContent = `Retrieved from ${sources.length} chunk(s)`;
+    wrap.appendChild(label);
+    sources.forEach(s => {
+      const chip = document.createElement('div');
+      chip.className = 'source-chip';
+      chip.innerHTML = `
+        <span class="src-name">${escapeHtml(s.source)}</span>
+        <span class="src-snip">${escapeHtml(s.snippet)}</span>
+        <span class="src-score">sim ${s.score}</span>`;
+      wrap.appendChild(chip);
+    });
+    log.appendChild(wrap);
+  }
+  window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
+}
+
+let sessionId = crypto.randomUUID();
+
+async function ask(query) {
+  addUserTurn(query);
+  addTyping();
+  input.value = '';
+  input.disabled = true;
+  sendBtn.disabled = true;
+  try {
+    const res = await fetch(`${API_BASE}/chat`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ query, session_id: sessionId, history: [] }),
+    });
+    removeTyping();
+    if (!res.ok) {
+      addBotTurn('Something went wrong reaching the backend. Is APIBackend.py running?', []);
+      return;
+    }
+    const data = await res.json();
+    addBotTurn(data.response, data.sources || []);
+  } catch (e) {
+    removeTyping();
+    addBotTurn('Could not reach the API. Make sure uvicorn APIBackend:app is running on ' + API_BASE, []);
+  } finally {
+    input.disabled = false;
+    sendBtn.disabled = false;
+    input.focus();
+  }
+}
+
+form.addEventListener('submit', e => {
+  e.preventDefault();
+  const val = input.value.trim();
+  if (val) ask(val);
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,15 @@
+## Core RAG stack — 100% free, runs fully locally, no API keys required
+streamlit
+pandas
+numpy
+faiss-cpu
+sentence-transformers
+torch
+
+## Added so the stack is actually runnable end-to-end (RAG + API service):
+transformers          # local, free LLM for answer generation (e.g. FLAN-T5)
+fastapi                # API service layer
+uvicorn[standard]      # ASGI server to run APIBackend.py
+pypdf                  # read healthcare PDFs during ingestion
+python-multipart       # required by FastAPI's /upload (file) endpoint
+pydantic               # request/response schemas for the API
